@@ -1,1 +1,6 @@
 .DS_Store
+
+# build caches of tools/ (scene pickle, raw light bakes)
+tools/cache/*
+!tools/cache/pooltowel.npy
+__pycache__/

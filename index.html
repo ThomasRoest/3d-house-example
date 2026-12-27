@@ -1,11 +1,49 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The House in the Trees</title>
+<meta name="description" content="Walk through a sandstone and timber house: a real-time 3D reconstruction from ten photographs.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23241612'/><path d='M4 14 28 9v2.4L4 16.2zM6 17h20v8H6z' fill='%23c98f5a'/></svg>">
+<link rel="stylesheet" href="src/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+<link rel="modulepreload" href="vendor/three.core.js"><link rel="modulepreload" href="vendor/three.module.js">
 </head>
 <body>
-    <div>hello world</div>
+<canvas id="c" aria-label="Walkable 3D house"></canvas>
+<div id="photo" aria-hidden="true"></div>
+<div id="veil"></div>
+
+<div id="where" class="hud" aria-live="polite"></div>
+<div id="cross" class="hud"></div>
+<button id="hint" class="hud"><span id="act"><kbd>E</kbd> Front door</span></button>
+
+<nav id="bar1" class="hud">
+  <div class="grp" role="group" aria-label="Time of day"><button data-time="afternoon">Afternoon</button><button data-time="evening">Golden hour</button><button data-time="night">Night</button></div>
+  <button id="lamps" aria-pressed="true">Lamps</button><button id="snd" aria-pressed="true">Sound</button><button id="helpb" aria-label="Controls">?</button>
+</nav>
+<div id="views" class="hud" aria-label="The ten photographs"></div>
+<div id="joy" class="hud"><i></i></div>
+
+<section id="intro"><div>
+  <p class="k">A walk-through</p>
+  <h1>The House<br>in the Trees</h1>
+  <p>Sandstone, dark timber and glass, rebuilt from ten photographs. Open the front door and walk through every room.</p>
+  <button id="enter">Start walking</button>
+  <p class="keys desk"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk <b></b> mouse look <b></b> <kbd>Shift</kbd> faster <b></b> <kbd>E</kbd> door <b></b> <kbd>1</kbd>–<kbd>0</kbd> photographs</p>
+  <p class="keys mob">Left thumb to walk, right thumb to look, tap the door to open it.</p>
+</div></section>
+
+<section id="help"><div>
+  <h2>Getting around</h2>
+  <dl class="desk"><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk, with <kbd>Shift</kbd> to go faster</dd><dt>Mouse</dt><dd>Look. <kbd>Esc</kbd> frees the pointer</dd><dt><kbd>E</kbd></dt><dd>Open or close the front door</dd><dt><kbd>1</kbd>–<kbd>0</kbd></dt><dd>Stand where each photograph was taken</dd><dt><kbd>P</kbd></dt><dd>Hold to lay that photograph over the view</dd><dt><kbd>T</kbd></dt><dd>Change the time of day</dd><dt><kbd>L</kbd></dt><dd>Lamps on or off</dd><dt><kbd>M</kbd></dt><dd>Sound on or off</dd><dt><kbd>U</kbd></dt><dd>Hide the interface</dd></dl>
+  <dl class="mob"><dt>Left thumb</dt><dd>Walk</dd><dt>Right thumb</dt><dd>Look around</dd><dt>Tap</dt><dd>Open or close the front door when you are near it</dd><dt>Pictures</dt><dd>Stand where each photograph was taken</dd></dl>
+  <h2>Picture quality</h2>
+  <div class="grp"><button data-q="low">Low</button><button data-q="medium">Medium</button><button data-q="high">High</button></div>
+</div></section>
+
+<section id="load"><div><p class="k">The House in the Trees</p><div id="bar"><i></i></div><p id="msg" role="status">Unlocking the gate</p></div></section>
+<script type="module" src="src/main.js"></script>
 </body>
 </html>
