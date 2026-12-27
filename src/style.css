@@ -23,3 +23,4 @@ section { position: fixed; inset: 0; display: grid; opacity: 0; pointer-events: 
 @media (pointer: coarse) { #joy { display: block } .desk { display: none } .mob { display: block } dl.mob { display: grid } #cross { display: none } }
 @media (max-width: 720px) { #bar1 { left: 12px; right: 12px; top: 12px; flex-wrap: wrap } #where { top: 62px; left: 14px; font-size: 22px } #bar1 { gap: 5px } #bar1 button, .grp button { padding: 8px 7px; font-size: 13px } #intro { background: linear-gradient(0deg, rgba(18, 11, 8, .9), rgba(18, 11, 8, .35) 60%, transparent) } }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important } }
+#vol { display: block; width: 100%; max-width: 260px; height: 28px; margin: -4px 0 22px; accent-color: #eaa65a; cursor: pointer }

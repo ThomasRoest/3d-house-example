@@ -34,6 +34,8 @@ Everything is made from code; there are no downloaded models, scans or photos in
 - **`tools/`** (Python, only needed to change the house) models the architecture, furniture, cars and planting, synthesises the textures, and path-traces the light with Blender's Cycles. Light is baked as four separate layers (sky, front sun, garden sun, lamps), into a lightmap for walls and floors and into the vertices of everything else.
 - **`src/`** is the runtime. It mixes those layers for each time of day and adds what has to be live: soft sun shadows, box-projected reflections captured in each room, glass, the pool mirror, fire, wind in the leaves, eye adaptation and film-style grading.
 
+- **Sound** is synthesised too (`tools/sounds.py`): rustling leaves, birds, crickets, the hearth, water, and footsteps for each kind of floor. `src/audio.js` works out which doorways a sound comes through on its way to you, so rooms are quiet unless something is open or close by. The `LEVEL` line in that file sets the mix, and the help panel has a volume slider.
+
 ### Rebuilding the assets
 
 Needs Python 3.13 with `bpy`, `numpy`, `scipy`, `opencv-python`, `numba`, `pillow` and `scikit-image`, plus Node with `meshoptimizer`.
@@ -44,6 +46,7 @@ python textures.py && python prints.py && python foliage_cards.py && python clot
 python bake.py prep && python bake.py ao
 for c in sky sunA sunB lamps; do python bake.py bake $c 48 pt,vc; python bake.py bake $c 36 lm; done
 python export.py denoise geometry
+python sounds.py     # needs ffmpeg
 ```
 
 The full light bake takes around an hour on four cores. After a small change to furniture, keep a copy of the old `cache/scene.pkl` and `cache/vc_*.npy`, run `prep` again, then `python bake.py patch <copy>/scene.pkl ao,sky,sunA,sunB,lamps 48` re-bakes only the objects that changed.
