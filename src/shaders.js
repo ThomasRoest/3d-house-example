@@ -15,18 +15,21 @@ float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*noise(p); p=p*2.0
 export const sunLib = /* glsl */`
 uniform vec3 uSunDir, uSunCol; uniform float uSunR;
 uniform highp sampler2DShadow sShadow0, sShadow1; uniform highp sampler2D sDepth0;
-uniform mat4 uShMat0, uShMat1; uniform vec4 uShInfo; // texel0, metres0, range0, texel1
-vec2 vogel(int i, float n, float phi){ float r=sqrt((float(i)+.5)/n), t=float(i)*2.39996323+phi; return vec2(cos(t),sin(t))*r; }
+uniform mat4 uShMat0, uShMat1; uniform float uJit; uniform vec4 uShInfo; // texel0, metres0, range0, texel1
+float vJ=.5;
+vec2 vogel(int i, float n, float phi){ float r=sqrt((float(i)+vJ)/n), t=float(i)*2.39996323+phi; return vec2(cos(t),sin(t))*r; }
 float sunShadow(vec3 p, vec3 n){
   float nl = clamp(dot(n,uSunDir),0.,1.);
-  vec3 q = p + n*(.012+.03*(1.-nl)) + uSunDir*.01; vec3 c=(uShMat0*vec4(q,1.)).xyz; float phi=ign(gl_FragCoord.xy)*6.2831853;
+  vec3 q = p + n*(.012+.03*(1.-nl)) + uSunDir*.01; vec3 c=(uShMat0*vec4(q,1.)).xyz; float phi=ign(gl_FragCoord.xy+5.588238*uJit)*6.2831853; vJ=ign(gl_FragCoord.yx+vec2(47.,17.)+7.23*uJit);
   if(all(lessThan(abs(c.xy-.5),vec2(.495)))){
     // PCSS: find blockers, turn their distance into a penumbra
+    // depth slope of the receiving plane in shadow space, so a wide kernel never shadows a tilted surface with itself
+    mat4 T=transpose(uShMat0); vec3 A=T[0].xyz, B=T[1].xyz, W=T[2].xyz; float nd=dot(n,W)/dot(W,W); vec2 sl=nd<0.?-vec2(dot(n,A)/dot(A,A),dot(n,B)/dot(B,B))/min(nd,-1e-6):vec2(0.); float sm=6.*uShInfo.y/uShInfo.z; sl*=min(1.,sm/max(length(sl),1e-6));
     float sr=.16/uShInfo.y, zb=0., nb=0.;
-    for(int i=0;i<BLOCK_N;i++){ float d=textureLod(sDepth0, c.xy+vogel(i,float(BLOCK_N),phi)*sr, 0.).r; if(d<c.z-.0002){ zb+=d; nb+=1.; } }
+    for(int i=0;i<BLOCK_N;i++){ vec2 e=vogel(i,float(BLOCK_N),phi)*sr; float d=textureLod(sDepth0, c.xy+e, 0.).r; if(d<c.z+dot(sl,e)-.0002){ zb+=d; nb+=1.; } }
     if(nb<.5) return 1.; float zm=zb/nb; if(nb>float(BLOCK_N)-.5 && (c.z-zm)*uShInfo.z*uSunR<.05) return 0.;
     float w=clamp((c.z-zb/nb)*uShInfo.z*uSunR, .010, .13)/uShInfo.y, s=0.; w=max(w,uShInfo.x*1.3);
-    for(int i=0;i<PCF_N;i++) s+=texture(sShadow0, vec3(c.xy+vogel(i,float(PCF_N),phi+1.7)*w, c.z-.00004));
+    for(int i=0;i<PCF_N;i++){ vec2 e=vogel(i,float(PCF_N),phi+1.7)*w; s+=texture(sShadow0, vec3(c.xy+e, c.z+dot(sl,e)-.00006)); }
     return s/float(PCF_N);
   }
   c=(uShMat1*vec4(p+n*.12+uSunDir*.05,1.)).xyz; if(any(greaterThan(abs(c.xy-.5),vec2(.498)))) return 1.;
@@ -36,10 +39,10 @@ float sunShadow(vec3 p, vec3 n){
 export const uberVert = /* glsl */`
 in vec3 aTint; in vec4 aNrm;
 #ifdef VC
-in vec3 aL0, aL1, aL2, aL3; uniform float uLMax[4]; uniform vec3 uLCol[4]; out vec3 vL;
+in vec3 aL0, aL1, aL2, aL3; uniform float uLMax[4]; uniform vec3 uLCol[4]; centroid out vec3 vL;
 #endif
 #ifdef LM
-in vec2 aLm; out vec2 vLm;
+in vec2 aLm; centroid out vec2 vLm;
 #endif
 #ifdef INST
 in vec3 iTint, iLight; out vec3 vIL;
@@ -73,10 +76,10 @@ void main(){
 export const uberFrag = /* glsl */`
 in vec3 vP, vN, vT; in vec2 vUv; out vec4 o;
 #ifdef VC
-in vec3 vL;
+centroid in vec3 vL;
 #endif
 #ifdef LM
-in vec2 vLm; uniform sampler2D tLM;
+centroid in vec2 vLm; uniform sampler2D tLM;
 #endif
 #ifdef INST
 in vec3 vIL;
@@ -174,9 +177,12 @@ void main(){
   #ifdef LEAF
     Fs*=.45;
   #endif
+  #ifdef MATTE   // oiled frames and blackened steel: they straddle two rooms, so their reflections are kept faint
+    Fs*=MATTE;
+  #endif
   vec3 spec=vec3(0.);
   if(uProbe<.5) spec=envL(envDir(R),rough)*Fs*occ; else spec=eg*Fs;
-  if(ngl>0.&&sh>0.){ vec3 H=normalize(V+uSunDir); float nh=clamp(dot(N,H),0.,1.), vh=clamp(dot(V,H),0.,1.), a=max(a2,.0004); sp=uSunCol*sh*clamp(nl,0.,1.)*ggx(a,nh)*vis(a,clamp(nl,0.,1.),nv)*(F0+(1.-F0)*pow(1.-vh,5.)); spec+=min(sp,vec3(30.)); }
+  if(ngl>0.&&sh>0.){ vec3 H=normalize(V+uSunDir); float nh=clamp(dot(N,H),0.,1.), vh=clamp(dot(V,H),0.,1.), a=max(a2,.0004); sp=uSunCol*sh*clamp(nl,0.,1.)*ggx(a,nh)*vis(a,clamp(nl,0.,1.),nv)*(F0+(1.-F0)*pow(1.-vh,5.)); spec+=min(sp,vec3(10.)); }
   col+=spec;
   #ifdef SHEEN
     float f=pow(1.-nv,2.6); col+=uSheen*f*(L*.75+S/PI*.6);
@@ -241,6 +247,7 @@ void main(){
   vec3 c=mix(t,vec3(1.)*mix(l,.78,.35),.28)*mix(vec3(1.),grad,uSkyMix)*uSkyCol; float sd=clamp(dot(d,uSunDir),0.,1.); c+=uSunGlow*(pow(sd,6.)*.35+pow(sd,60.)*.8+pow(sd,2500.)*30.*step(uNight,.5));
   if(uNight>0.){ vec2 q=uv*vec2(900.,450.); vec2 i=floor(q); float h=hash(i); vec2 f=fract(q)-.5-(vec2(hash(i+7.),hash(i+9.))-.5)*.7; c+=uNight*step(.985,h)*smoothstep(.12,.0,length(f))*vec3(.8,.9,1.)*.10*(1.-smoothstep(.25,.6,l))*(.6+.4*sin(uTime*2.+h*900.)); float m=smoothstep(.99965,.99975,dot(d,uSunDir)); c+=uNight*(m*vec3(1.,.95,.85)*.9+pow(sd,300.)*.02); }
   if(d.y<0.) c=mix(c,uHor*uSkyCol*.12,smoothstep(0.,-.05,d.y));
+  c=mix(c,uSkyCol*vec3(.0045,.0036,.0028),smoothstep(-.05,-.14,d.y));   // bare earth, seen through the open joints between slabs
   o=vec4(c,1.);
 }`;
 export const skyVert = `out vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position=p.xyww; }`;
@@ -261,6 +268,7 @@ export const downFrag = `precision highp float; in vec2 vU; out vec4 o; uniform 
 vec3 s(vec2 d){ vec3 c=texture(tI,vU+d*uPx).rgb; c=min(max(c,0.),vec3(60.)); return uFirst>.5?c/(1.+max(c.r,max(c.g,c.b))*.25):c; }
 void main(){ vec3 c=s(vec2(0.))*.125+(s(vec2(-1,-1))+s(vec2(1,-1))+s(vec2(-1,1))+s(vec2(1,1)))*.125+(s(vec2(-2,0))+s(vec2(2,0))+s(vec2(0,2))+s(vec2(0,-2)))*.0625+(s(vec2(-2,-2))+s(vec2(2,-2))+s(vec2(-2,2))+s(vec2(2,2)))*.03125; o=vec4(uFirst>.5?c/(1.-min(max(c.r,max(c.g,c.b))*.25,.9)):c,1.); }`;
 export const upFrag = `precision highp float; in vec2 vU; out vec4 o; uniform sampler2D tI,tB; uniform vec2 uPx; uniform float uK; void main(){ vec3 c=vec3(0.); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) c+=texture(tI,vU+vec2(x,y)*uPx).rgb*float((2-abs(x))*(2-abs(y))); o=vec4(mix(texture(tB,vU).rgb,c/16.,uK),1.); }`;
+export const accFrag = `precision highp float; in vec2 vU; out vec4 o; uniform highp sampler2D tI,tB; uniform float uK; void main(){ ivec2 p=ivec2(gl_FragCoord.xy), m=textureSize(tI,0)-1; vec4 a=min(texelFetch(tI,p,0),vec4(60.)), b=texelFetch(tB,p,0); if(a.r!=a.r||a.g!=a.g||a.b!=a.b) a=vec4(0.); float h=0.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) if(x!=0||y!=0){ vec3 q=texelFetch(tI,clamp(p+ivec2(x,y),ivec2(0),m),0).rgb; float l=dot(q,vec3(.3,.6,.1)); h=max(h,l); } float s=0.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) if(x!=0||y!=0){ float l=dot(texelFetch(tI,clamp(p+ivec2(x,y),ivec2(0),m),0).rgb,vec3(.3,.6,.1)); s+=min(l,60.); } s=(s-min(h,60.))/7.; float l=dot(a.rgb,vec3(.3,.6,.1)), k=max(s*3.,.0012); if(l>k) a.rgb*=k/l; o=mix(b,a,uK); }`;
 export const finalFrag = /* glsl */`
 in vec2 vU; out vec4 o; uniform sampler2D tI,tB; uniform float uExp, uTime, uBloom, uFade; uniform vec3 uWB; uniform vec2 uPx;
 vec3 curve(vec3 x){ vec3 a=x*x, b=a*a; return 15.5*b*a-40.14*b*x+31.96*b-6.868*a*x+.4298*a+.1191*x-.00232; }

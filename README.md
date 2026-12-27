@@ -41,9 +41,11 @@ Needs Python 3.13 with `bpy`, `numpy`, `scipy`, `opencv-python`, `numba`, `pillo
 ```bash
 cd tools
 python textures.py && python prints.py && python foliage_cards.py && python cloth.py pooltowel && python shrink.py
-python bake.py prep
-for c in sky sunA sunB lamps; do python bake.py bake $c 72 pt,vc; python bake.py bake $c 40 lm; done
+python bake.py prep && python bake.py ao
+for c in sky sunA sunB lamps; do python bake.py bake $c 48 pt,vc; python bake.py bake $c 36 lm; done
 python export.py denoise geometry
 ```
+
+The full light bake takes around an hour on four cores. After a small change to furniture, keep a copy of the old `cache/scene.pkl` and `cache/vc_*.npy`, run `prep` again, then `python bake.py patch <copy>/scene.pkl ao,sky,sunA,sunB,lamps 48` re-bakes only the objects that changed.
 
 `tools/walktest.mjs` flood-fills the house with the real collision code and fails if any room cannot be reached on foot.

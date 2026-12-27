@@ -79,9 +79,33 @@ def bake(comp, spp=64, only=None):
         if only and k not in only: continue
         me = ob[k].data; a = me.color_attributes.new('bk', 'FLOAT_COLOR', 'POINT'); me.color_attributes.active_color = a; go(ob[k], 'VERTEX_COLORS'); q = np.empty(len(me.vertices) * 4, np.float32); a = me.color_attributes['bk']; a.data.foreach_get('color', q); np.save(f'{CA}/{k}_{comp}.npy', q.reshape(-1, 4)[:, :3]); print(k, '%.0fs' % (time.time() - t), q.reshape(-1, 4)[:, :3].mean(0), flush=True)
     if not only or 'lm' in only: go(ob['lm'], 'IMAGE_TEXTURES'); q = np.empty(ATL * ATL * 4, np.float32); im.pixels.foreach_get(q); np.save(f'{CA}/lm_{comp}.npy', q.reshape(ATL, ATL, 4)); print('lm %.0fs' % (time.time() - t), flush=True)
+def patch(old, comps, spp=48):
+    """after a small geometry change: keep the light of untouched groups and bake only the ones that differ from the previous scene.pkl (arrays next to it)"""
+    A = pickle.load(open(old, 'rb'))['G']['vc']; D = load(); G = D['G']['vc']; src = os.path.dirname(old); oa, ob_ = [np.cumsum([0] + [len(p['v']) for _, p in g]) for g in (A, G)]; seen = {}; idx = {}
+    def key(k, d): d[k] = d.get(k, -1) + 1; return k + (d[k],)
+    for i, (k, _) in enumerate(A): idx[key(k, seen)] = i
+    seen = {}; M = []
+    for i, (k, p) in enumerate(G):
+        j = idx.get(key(k, seen)); same = j is not None and len(A[j][1]['v']) == len(p['v']) and np.allclose(A[j][1]['v'], p['v']) and np.allclose(A[j][1]['n'], p['n']); M.append(j if same else None)
+    sel = [i for i, j in enumerate(M) if j is None]; print('re-baking', [G[i][0] for i in sel], flush=True); parts = [(G[i][0][1], G[i][1]) for i in sel]; D['G']['vc'] = [g for i, g in enumerate(G) if i not in sel]
+    for comp in comps:
+        sc, ob, blend = setup(D); o = blend.mesh('sel', parts, True); sc.render.engine = 'CYCLES'; c = sc.cycles; c.samples = spp; c.use_denoising = False; c.max_bounces = 8; c.diffuse_bounces = 7; c.glossy_bounces = 1; c.transmission_bounces = 4; c.transparent_max_bounces = 24; c.sample_clamp_indirect = 6 if comp != 'lamps' else 4; c.caustics_reflective = c.caustics_refractive = False; w = bpy.data.worlds.new('b'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[1].default_value = 0; pf = {'DIRECT', 'INDIRECT'}
+        if comp == 'sky': blend.world(1.0)
+        elif comp == 'lamps': blend.lamps(NS_(D), 1.0)
+        elif comp == 'ao': w.light_settings.distance = .45
+        else: d, p, col = SUNS[comp]; blend.sun(d, p, .6, col); pf = {'INDIRECT'}
+        b = sc.render.bake; b.use_pass_color = False; b.margin = 0; a = o.data.color_attributes.new('bk', 'FLOAT_COLOR', 'POINT'); o.data.color_attributes.active_color = a; bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o; b.target = 'VERTEX_COLORS'
+        bpy.ops.object.bake(type='AO', target='VERTEX_COLORS', margin=0) if comp == 'ao' else bpy.ops.object.bake(type='DIFFUSE', target='VERTEX_COLORS', margin=0, pass_filter=pf); q = np.empty(len(o.data.vertices) * 4, np.float32); o.data.color_attributes['bk'].data.foreach_get('color', q); q = q.reshape(-1, 4)[:, :3]; q = q[:, 0] if comp == 'ao' else q
+        L = np.load(f'{src}/vc_{comp}.npy'); out = np.zeros((ob_[-1],) + L.shape[1:], np.float32); at = 0
+        for i, j in enumerate(M):
+            n = ob_[i + 1] - ob_[i]
+            if j is None: out[ob_[i]:ob_[i + 1]] = q[at:at + n]; at += n
+            else: out[ob_[i]:ob_[i + 1]] = L[oa[j]:oa[j + 1]]
+        np.save(f'{CA}/vc_{comp}.npy', out); print('patched', comp, q.mean(), flush=True)
 def NS_(D): from types import SimpleNamespace as NS; return NS(lamps=D['lamps'])
 if __name__ == '__main__':
     a = sys.argv
     if a[1] == 'prep': prep()
+    if a[1] == 'patch': patch(a[2], a[3].split(','), int(a[4]) if len(a) > 4 else 48)
     if a[1] == 'ao': ao(int(a[2]) if len(a) > 2 else 48)
     if a[1] == 'bake': [bake(k, int(a[3]) if len(a) > 3 else 64, a[4].split(',') if len(a) > 4 else None) for k in a[2].split(',')]
